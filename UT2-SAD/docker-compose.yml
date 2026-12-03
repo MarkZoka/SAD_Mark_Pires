@@ -1,0 +1,57 @@
+services:
+  web:
+    image: traefik/whoami
+    user: "1000:1000"
+    environment:
+      - WHOAMI_PORT_NUMBER=8080
+    networks:
+      - ha_net
+    deploy:
+      mode: replicated
+      replicas: 4
+      placement:
+        preferences:
+          - spread: node.id
+
+  haproxy:
+    image: haproxy:2.9-alpine
+    user: "99:99"
+    ports:
+      - target: 8080
+        published: 80
+        protocol: tcp
+        mode: ingress
+      - target: 8443
+        published: 443
+        protocol: tcp
+        mode: ingress
+    configs:
+      - source: haproxy_config
+        target: /usr/local/etc/haproxy/haproxy.cfg
+    secrets:
+      - source: ssl_cert
+        target: /usr/local/etc/haproxy/certs/haproxy.pem
+    networks:
+      - ha_net
+    deploy:
+      mode: replicated
+      replicas: 2
+      placement:
+        constraints:
+          - node.labels.haproxy == true
+        preferences:
+          - spread: node.id
+
+networks:
+  ha_net:
+    driver: overlay
+    driver_opts:
+      encrypted: "true"
+
+configs:
+  haproxy_config:
+    file: ./haproxy.cfg
+
+secrets:
+  ssl_cert:
+    file: ./haproxy.pem
